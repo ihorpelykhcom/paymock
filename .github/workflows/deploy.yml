@@ -44,9 +44,36 @@ jobs:
         if: steps.check-token.outputs.enabled == 'true'
         run: pnpm install --frozen-lockfile || pnpm install
 
+      - name: Inject deploy config from secrets
+        if: steps.check-token.outputs.enabled == 'true'
+        env:
+          D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            let s = fs.readFileSync("wrangler.toml", "utf8");
+            if (process.env.D1_DATABASE_ID) s = s.replace("YOUR_D1_DATABASE_ID", process.env.D1_DATABASE_ID);
+            if (process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) s = s.replace("YOUR_CLERK_PUBLISHABLE_KEY", process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
+            fs.writeFileSync("wrangler.toml", s);
+          '
+
       - name: Build and deploy
         if: steps.check-token.outputs.enabled == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_APP_URL: https://paymock.ihorpelykh.com
         run: pnpm run deploy
+
+      - name: Sync Worker secrets
+        if: steps.check-token.outputs.enabled == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+        run: |
+          if [ -n "$CLERK_SECRET_KEY" ]; then
+            printf '%s' "$CLERK_SECRET_KEY" | pnpm exec wrangler secret put CLERK_SECRET_KEY
+          fi
