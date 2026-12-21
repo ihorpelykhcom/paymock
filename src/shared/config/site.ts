@@ -1,4 +1,4 @@
 export const SITE = {
-  supportEmail: 'support@ihornone.site',
-  repositoryUrl: 'https://github.com/ihornone/paymock',
+  supportEmail: 'support@ihorpelykh.com',
+  repositoryUrl: 'https://github.com/ihorpelykhcom/paymock',
 } as const;

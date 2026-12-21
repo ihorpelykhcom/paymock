@@ -15,6 +15,9 @@ export function middleware(request: NextRequest) {
     request: { headers: requestHeaders },
   });
   response.headers.set('Content-Security-Policy', csp);
+  response.headers.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
+  response.headers.set('X-Content-Type-Options', 'nosniff');
+  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
 
   if (isPayRoute) {
     response.headers.delete('x-frame-options');
@@ -51,10 +54,11 @@ function buildContentSecurityPolicy(nonce: string, isPayRoute = false): string {
   const origins = getClerkOrigins(readRuntimeEnv('NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY'));
   const clerkOrigins = origins.length > 0 ? ` ${origins.join(' ')}` : '';
   const frameAncestors = isPayRoute ? "frame-ancestors *" : "frame-ancestors 'self'";
+  const devUnsafeEval = process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : '';
 
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'unsafe-eval'${clerkOrigins}`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${devUnsafeEval}${clerkOrigins}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https: blob:",
     "font-src 'self' data:",

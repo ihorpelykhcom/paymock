@@ -32,6 +32,11 @@ export const DASHBOARD_INVOICE_COLUMNS = {
   payment_type: invoices.payment_type,
   reference: invoices.reference,
   destination: invoices.destination,
+  basket_json: invoices.basket_json,
+  failure_reason: invoices.failure_reason,
+  err_code: invoices.err_code,
+  payment_info_json: invoices.payment_info_json,
+  cancel_list_json: invoices.cancel_list_json,
   created_date: invoices.created_date,
 } as const;
 
@@ -44,6 +49,11 @@ export type DashboardInvoice = {
   payment_type: PaymentType | null;
   reference: string | null;
   destination: string | null;
+  basket_json: string | null;
+  failure_reason: string | null;
+  err_code: string | null;
+  payment_info_json: string | null;
+  cancel_list_json: string | null;
   created_date: string;
 };
 

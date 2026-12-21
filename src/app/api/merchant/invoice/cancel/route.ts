@@ -3,6 +3,7 @@ import { validateMerchantToken } from '@/server/auth/merchant';
 import { InvoicesRepository } from '@/server/db/invoices.repository';
 import { dispatchWebhook } from '@/server/webhook';
 import { cancelInvoiceSchema } from './schema';
+import { computeRefundPlan, parseCancelList } from './refund';
 import type { CancelInvoiceResponse } from '@/shared/types/acquiring';
 
 export async function POST(req: NextRequest) {
@@ -21,8 +22,15 @@ export async function POST(req: NextRequest) {
 
   const parsed = cancelInvoiceSchema.safeParse(rawBody);
   if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    const isAmountError = firstIssue?.path[0] === 'amount';
     return NextResponse.json(
-      { errCode: 'BAD_REQUEST', errText: "missing 'invoiceId' in body" },
+      {
+        errCode: isAmountError ? 'INVALID_AMOUNT' : 'BAD_REQUEST',
+        errText: isAmountError
+          ? "'amount' must be a positive integer"
+          : "missing 'invoiceId' in body",
+      },
       { status: 400 }
     );
   }
@@ -45,10 +53,19 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const existingCancelList = parseCancelList(invoice.cancel_list_json);
+  const refundPlan = computeRefundPlan(invoice.amount, existingCancelList, body.amount);
+  if (!refundPlan.ok) {
+    return NextResponse.json(
+      { errCode: refundPlan.errCode, errText: refundPlan.errText },
+      { status: 400 }
+    );
+  }
+
   const now = new Date().toISOString();
   const cancelItem = {
     status: 'success' as const,
-    amount: body.amount ?? invoice.amount,
+    amount: refundPlan.refundAmount,
     ccy: invoice.ccy,
     createdDate: now,
     modifiedDate: now,
@@ -59,10 +76,10 @@ export async function POST(req: NextRequest) {
 
   const updatedInvoice = await invoicesRepo.updateStatus(
     invoice.id,
-    'reversed',
+    refundPlan.nextStatus,
     {
       cancelItem,
-      finalAmount: 0,
+      finalAmount: refundPlan.finalAmount,
     },
     invoice
   );

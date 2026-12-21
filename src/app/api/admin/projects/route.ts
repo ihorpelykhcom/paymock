@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
   const guard = await guardAdminRead(req, 'project.list');
   if (!guard.ok) return guard.error;
 
-  const { actor, ip, userAgent } = guard.context;
+  const { actor } = guard.context;
 
   const projectsRepo = new ProjectsRepository();
   const invoicesRepo = new InvoicesRepository();

@@ -4,6 +4,7 @@ import { dispatchWebhook } from '@/server/webhook';
 import { logger } from '@/shared/logger';
 import { checkRateLimit, getClientIp, rateLimitResponse } from '@/server/rate-limit';
 import type { InvoiceStatus } from '@/shared/types/acquiring';
+import { checkoutActionSchema } from './schema';
 
 export async function POST(
   req: NextRequest,
@@ -21,12 +22,21 @@ export async function POST(
 
   const { invoiceId } = await params;
 
-  let body: { action: 'success' | 'failure' | 'expired' };
+  let rawBody: unknown;
   try {
-    body = await req.json();
+    rawBody = await req.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
+
+  const parsed = checkoutActionSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: 'Invalid action. Expected one of: success, failure, expired, processing' },
+      { status: 400 }
+    );
+  }
+  const { action } = parsed.data;
 
   const invoicesRepo = new InvoicesRepository();
   const invoice = await invoicesRepo.findById(invoiceId);
@@ -42,12 +52,12 @@ export async function POST(
     );
   }
 
-  let newStatus: InvoiceStatus = 'success';
+  let newStatus: InvoiceStatus = action;
   let paymentInfo: any = null;
   let failureReason: string | null = null;
   let errCode: string | null = null;
 
-  if (body.action === 'success') {
+  if (action === 'success') {
     newStatus = 'success';
     paymentInfo = {
       maskedPan: '4441 11** **** 1234',
@@ -58,14 +68,16 @@ export async function POST(
       country: 'Ukraine',
       fee: 0,
     };
-  } else if (body.action === 'failure') {
+  } else if (action === 'failure') {
     newStatus = 'failure';
     failureReason = 'Payment declined by issuing bank (insufficient funds simulation)';
     errCode = 'PAYMENT_DECLINED';
-  } else if (body.action === 'expired') {
+  } else if (action === 'expired') {
     newStatus = 'expired';
     failureReason = 'Invoice expired / cancelled by customer';
     errCode = 'INVOICE_EXPIRED';
+  } else if (action === 'processing') {
+    newStatus = 'processing';
   }
 
   const updatedInvoice = await invoicesRepo.updateStatus(
@@ -75,7 +87,12 @@ export async function POST(
       paymentInfo: paymentInfo || undefined,
       failureReason: failureReason || undefined,
       errCode: errCode || undefined,
-      finalAmount: newStatus === 'success' ? invoice.amount : 0,
+      finalAmount:
+        newStatus === 'success'
+          ? invoice.amount
+          : newStatus === 'processing'
+            ? undefined
+            : 0,
     },
     invoice
   );
@@ -89,14 +106,14 @@ export async function POST(
     targetRedirectUrl = invoice.success_url || invoice.redirect_url;
   } else if (newStatus === 'failure') {
     targetRedirectUrl = invoice.fail_url || invoice.redirect_url;
-  } else {
+  } else if (newStatus === 'expired') {
     targetRedirectUrl = invoice.redirect_url;
   }
 
   logger.info({
     event: 'invoice_status_updated',
     invoiceId,
-    action: body.action,
+    action,
     newStatus,
     redirectUrl: targetRedirectUrl,
   });

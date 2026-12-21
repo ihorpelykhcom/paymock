@@ -1,4 +1,4 @@
-const B = process.env.PAYMOCK_URL || 'https://paymock.ihornone.site';
+const B = process.env.PAYMOCK_URL || 'https://paymock.ihorpelykh.com';
 const PROJECT_TOKEN = 'pmk_demo_test1234567890abcdef';
 const ACCOUNT_TOKEN = process.env.PAYMOCK_ACCOUNT_TOKEN || '';
 

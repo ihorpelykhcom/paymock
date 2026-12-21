@@ -171,14 +171,14 @@ WAF-правило Cloudflare (≤5/мин на IP) — `scripts/cloudflare/waf-
    `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` в `wrangler.toml`, включить пароль/OTP,
    задать TTL сессий и leaked-password protection.
 2. **WAF / rate limiting на уровне Cloudflare** — скрипт
-   `scripts/cloudflare/waf-rate-limit.ts` готов (зона `ihornone.site`,
+   `scripts/cloudflare/waf-rate-limit.ts` готов (зона `ihorpelykh.com`,
    `CLOUDFLARE_ZONE_ID=80f0823c1d1de1ed4d2caaa340b1c207`), но **правила не
    применены**: OAuth-токен Wrangler — аккаунтный и не имеет прав
    «Zone → Rate Limiting → Edit» (API отвечает 403). Нужен API-токен с
    правом на зону:
    ```bash
    CLOUDFLARE_API_TOKEN=<токен с правом на зону> \
-   CLOUDFLARE_ZONE_NAME=ihornone.site \
+   CLOUDFLARE_ZONE_NAME=ihorpelykh.com \
    pnpm run waf:rate-limit
    ```
    Правило: `POST /api/admin/projects` — ≤5/хв на IP; `/api/mcp` — 60/хв.
@@ -217,7 +217,7 @@ WAF-правило Cloudflare (≤5/мин на IP) — `scripts/cloudflare/waf-
   инвойсами), `pm_demo_store` сохранён, его токен ротирован, таблицы
   пересобраны (`user_id NOT NULL`, `token_hash`, `webhook_secret`),
   `audit_log` создан. Бэкап до миграции: `backups/d1-<timestamp>.json`.
-- Worker передеплоен: `https://paymock.ihornone.site`
+- Worker передеплоен: `https://paymock.ihorpelykh.com`
   (версия `fc78ee49-a093-4e8f-bdad-9381db97c203`).
 - Проверка по боевому инстансу: `10/10 PASS` (одна проверка пропущена — ей
   нужен `pmk_usr_…`).

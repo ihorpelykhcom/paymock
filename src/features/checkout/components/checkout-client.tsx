@@ -24,6 +24,34 @@ interface CheckoutClientProps {
   project: Project | null;
 }
 
+function getSafeRedirectUrl(url?: string | null): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function getPostMessageTargetOrigin(): string | null {
+  if (typeof window === 'undefined') return null;
+  if (document.referrer) {
+    try {
+      const refUrl = new URL(document.referrer);
+      if (refUrl.protocol === 'http:' || refUrl.protocol === 'https:') {
+        return refUrl.origin;
+      }
+    } catch {
+      // fall through to same origin
+    }
+  }
+  return window.location.origin;
+}
+
 function ProductImage({ src, alt }: { src?: string | null; alt: string }) {
   const [hasError, setHasError] = React.useState(false);
 
@@ -84,6 +112,18 @@ export function CheckoutClient({ invoice, project }: CheckoutClientProps) {
   const [cvc, setCvc] = React.useState('999');
   const [redirectCountdown, setRedirectCountdown] = React.useState<number | null>(null);
   const [redirectTarget, setRedirectTarget] = React.useState<string | null>(null);
+  const [actionError, setActionError] = React.useState<string | null>(null);
+  const [selectedScenario, setSelectedScenario] = React.useState<string>('success');
+  const expiredTriggeredRef = React.useRef(false);
+  const processingTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (processingTimerRef.current) {
+        clearTimeout(processingTimerRef.current);
+      }
+    };
+  }, []);
 
   const validitySec = invoice.validity || 900;
   const createdAtMs = React.useMemo(() => new Date(invoice.created_date).getTime(), [invoice.created_date]);
@@ -93,21 +133,51 @@ export function CheckoutClient({ invoice, project }: CheckoutClientProps) {
     return Math.max(0, Math.floor((expiresAtMs - Date.now()) / 1000));
   });
 
+  const handleSimulate = React.useCallback(
+    async (action: 'success' | 'failure' | 'processing' | 'expired') => {
+      try {
+        setActionError(null);
+        setLoadingAction(action);
+        const res = await fetch(`/pay/${invoice.id}/action`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error || 'Не вдалося оновити статус платежу');
+        }
+
+        const safeUrl = getSafeRedirectUrl(data.redirectUrl);
+        if (safeUrl) {
+          setRedirectTarget(safeUrl);
+        }
+        router.refresh();
+      } catch (err: any) {
+        setActionError(err?.message || 'Помилка обробки платежу');
+      } finally {
+        setLoadingAction(null);
+      }
+    },
+    [invoice.id, router]
+  );
+
   React.useEffect(() => {
-    if (invoice.status !== 'created') return;
+    if (invoice.status !== 'created' && invoice.status !== 'processing') return;
 
     const updateTimer = () => {
       const remaining = Math.max(0, Math.floor((expiresAtMs - Date.now()) / 1000));
       setTimeLeft(remaining);
-      if (remaining <= 0) {
-        handleSimulate('expired');
+      if (remaining <= 0 && !expiredTriggeredRef.current) {
+        expiredTriggeredRef.current = true;
+        void handleSimulate('expired');
       }
     };
 
     updateTimer();
     const timerInterval = setInterval(updateTimer, 1000);
     return () => clearInterval(timerInterval);
-  }, [expiresAtMs, invoice.status]);
+  }, [expiresAtMs, invoice.status, handleSimulate]);
 
   const timerMinutes = Math.floor(timeLeft / 60);
   const timerSeconds = timeLeft % 60;
@@ -163,10 +233,15 @@ export function CheckoutClient({ invoice, project }: CheckoutClientProps) {
   const basketTotal = rawBasketTotal * unitMultiplier;
   const basketMismatch = basket.length > 0 && basketTotal !== invoice.amount;
 
-  const targetUrl = invoice.success_url || invoice.redirect_url;
+  const targetUrl = getSafeRedirectUrl(invoice.success_url || invoice.redirect_url);
+  const safeFailUrl = getSafeRedirectUrl(invoice.fail_url);
+  const safeExpiredUrl = getSafeRedirectUrl(invoice.fail_url || invoice.redirect_url);
 
   React.useEffect(() => {
     if (typeof window !== 'undefined' && invoice.status) {
+      const targetOrigin = getPostMessageTargetOrigin();
+      if (!targetOrigin) return;
+
       const messagePayload = {
         source: 'paymock',
         type: 'payment_status',
@@ -177,10 +252,10 @@ export function CheckoutClient({ invoice, project }: CheckoutClientProps) {
       };
 
       if (window.parent && window.parent !== window) {
-        window.parent.postMessage(messagePayload, '*');
+        window.parent.postMessage(messagePayload, targetOrigin);
       }
       if (window.opener) {
-        window.opener.postMessage(messagePayload, '*');
+        window.opener.postMessage(messagePayload, targetOrigin);
       }
     }
   }, [invoice.status, invoice.id, invoice.amount, invoice.ccy]);
@@ -204,27 +279,6 @@ export function CheckoutClient({ invoice, project }: CheckoutClientProps) {
       return () => clearInterval(interval);
     }
   }, [invoice.status, targetUrl]);
-
-  const handleSimulate = async (action: 'success' | 'failure' | 'processing' | 'expired') => {
-    try {
-      setLoadingAction(action);
-      const res = await fetch(`/pay/${invoice.id}/action`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action }),
-      });
-      const data = await res.json();
-
-      if (data.redirectUrl) {
-        setRedirectTarget(data.redirectUrl);
-      }
-      router.refresh();
-    } catch (err: any) {
-      alert('Помилка обробки платежу: ' + err.message);
-    } finally {
-      setLoadingAction(null);
-    }
-  };
 
   const formattedAmount = formatCurrencyAmount(invoice.amount, invoice.ccy);
 
@@ -286,14 +340,59 @@ export function CheckoutClient({ invoice, project }: CheckoutClientProps) {
                 <RefreshCw className="h-4 w-4" />
                 Спробувати знову (Успіх)
               </button>
-              {invoice.fail_url && (
+              {safeFailUrl && (
                 <a
-                  href={invoice.fail_url}
+                  href={safeFailUrl}
                   className="inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-secondary text-secondary-foreground px-5 py-3 text-xs sm:text-sm font-semibold hover:bg-accent transition"
                 >
                   Повернутися
                 </a>
               )}
+            </div>
+          </div>
+        ) : invoice.status === 'processing' ? (
+          <div className="p-6 sm:p-14 text-center space-y-5 animate-in fade-in-0 duration-300">
+            <div className="mx-auto flex h-16 w-16 sm:h-20 sm:w-20 items-center justify-center rounded-full bg-sky-500/10 text-sky-500 border border-sky-500/20">
+              <RefreshCw className="h-9 w-9 sm:h-11 sm:w-11 animate-spin" />
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-2xl sm:text-3xl font-bold text-foreground">Платіж обробляється</h2>
+              <p className="text-xs sm:text-sm text-muted-foreground font-medium max-w-md mx-auto">
+                Рахунок <span className="font-mono text-foreground">#{invoice.id}</span> на суму{' '}
+                <strong className="text-foreground font-semibold">{formattedAmount}</strong> перебуває у стані обробки.
+              </p>
+            </div>
+            {actionError && (
+              <p className="text-xs text-rose-500 font-medium">{actionError}</p>
+            )}
+            <div className="pt-2 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                disabled={!!loadingAction}
+                onClick={() => handleSimulate('success')}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 text-white px-4 py-2 text-xs font-semibold hover:bg-emerald-500 transition cursor-pointer disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Success
+              </button>
+              <button
+                type="button"
+                disabled={!!loadingAction}
+                onClick={() => handleSimulate('failure')}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-rose-600 text-white px-4 py-2 text-xs font-semibold hover:bg-rose-500 transition cursor-pointer disabled:opacity-50"
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                Failure
+              </button>
+              <button
+                type="button"
+                disabled={!!loadingAction}
+                onClick={() => handleSimulate('expired')}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-500 px-4 py-2 text-xs font-semibold hover:bg-amber-500/20 transition cursor-pointer disabled:opacity-50"
+              >
+                <Clock className="h-3.5 w-3.5" />
+                Expired
+              </button>
             </div>
           </div>
         ) : invoice.status === 'expired' ? (
@@ -308,9 +407,9 @@ export function CheckoutClient({ invoice, project }: CheckoutClientProps) {
               </p>
             </div>
             <div className="pt-4 flex justify-center">
-              {invoice.fail_url || invoice.redirect_url ? (
+              {safeExpiredUrl ? (
                 <a
-                  href={invoice.fail_url || invoice.redirect_url!}
+                  href={safeExpiredUrl}
                   className="inline-flex items-center gap-2 rounded-lg bg-primary text-primary-foreground px-6 py-3 text-xs sm:text-sm font-semibold shadow-xs hover:bg-primary/90 transition cursor-pointer"
                 >
                   Повернутися до магазину
@@ -510,6 +609,13 @@ export function CheckoutClient({ invoice, project }: CheckoutClientProps) {
                     </div>
                   </div>
 
+                  {actionError && (
+                    <div className="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-500">
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                      <span>{actionError}</span>
+                    </div>
+                  )}
+
                   <button
                     type="submit"
                     disabled={invoice.status !== 'created' || !!loadingAction}
@@ -528,6 +634,85 @@ export function CheckoutClient({ invoice, project }: CheckoutClientProps) {
                     )}
                   </button>
                 </form>
+
+                <div className="rounded-lg border border-border/80 bg-secondary/40 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Test Card Scenarios
+                    </span>
+                    <span className="font-mono text-[10px] text-muted-foreground">stripe-style</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {[
+                      {
+                        id: 'success',
+                        label: 'Success',
+                        card: '4441 1144 5555 1234',
+                        exp: '12/28',
+                        cvc: '999',
+                        action: 'success' as const,
+                        tone: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20',
+                      },
+                      {
+                        id: 'insufficient_funds',
+                        label: 'Insufficient Funds',
+                        card: '4000 0000 0000 9995',
+                        exp: '12/28',
+                        cvc: '999',
+                        action: 'failure' as const,
+                        tone: 'border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20',
+                      },
+                      {
+                        id: 'expired_card',
+                        label: 'Expired Card',
+                        card: '4000 0000 0000 0069',
+                        exp: '01/20',
+                        cvc: '123',
+                        action: 'expired' as const,
+                        tone: 'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20',
+                      },
+                      {
+                        id: 'processing_3s',
+                        label: 'Processing 3s',
+                        card: '4000 0000 0000 3000',
+                        exp: '12/28',
+                        cvc: '424',
+                        action: 'processing' as const,
+                        tone: 'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 hover:bg-sky-500/20',
+                      },
+                    ].map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        disabled={!!loadingAction}
+                        onClick={() => {
+                          setSelectedScenario(preset.id);
+                          setCardNumber(preset.card);
+                          setExpDate(preset.exp);
+                          setCvc(preset.cvc);
+                          if (processingTimerRef.current) {
+                            clearTimeout(processingTimerRef.current);
+                            processingTimerRef.current = null;
+                          }
+                          if (preset.id === 'processing_3s') {
+                            void handleSimulate('processing');
+                            processingTimerRef.current = setTimeout(() => {
+                              void handleSimulate('success');
+                            }, 3000);
+                          } else {
+                            void handleSimulate(preset.action);
+                          }
+                        }}
+                        className={`rounded-md border px-2.5 py-2 text-left transition cursor-pointer disabled:opacity-50 ${preset.tone} ${
+                          selectedScenario === preset.id ? 'ring-1 ring-current/40' : ''
+                        }`}
+                      >
+                        <div className="text-[11px] font-semibold leading-tight">{preset.label}</div>
+                        <div className="font-mono text-[10px] opacity-80 mt-0.5 truncate">{preset.card}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
           </div>

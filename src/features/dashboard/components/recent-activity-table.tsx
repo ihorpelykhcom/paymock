@@ -8,8 +8,9 @@ import {
   Receipt,
   Activity,
   Search,
+  CreditCard,
 } from 'lucide-react';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/shared/components/ui/card';
+import { Card, CardHeader, CardTitle, CardDescription } from '@/shared/components/ui/card';
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/shared/components/ui/table';
 import { Button } from '@/shared/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/shared/components/ui/tabs';
@@ -18,11 +19,17 @@ import { StatusBadge } from '@/shared/components/ui/status-badge';
 import { CopyButton } from '@/shared/components/ui/copy-button';
 import { EmptyState } from '@/shared/components/ui/empty-state';
 import { formatCurrencyAmount } from '@/shared/utils/cn';
+import { DemoCheckoutModal } from '@/features/demo/demo-checkout-modal';
 import { useDashboard } from './dashboard-context';
 
 export function RecentActivityTable() {
-  const { invoices, webhookLogs, selectedProjectId } = useDashboard();
+  const { isDemo, simulateDemoPayment, invoices, webhookLogs, selectedProjectId } = useDashboard();
   const [searchQuery, setSearchQuery] = React.useState('');
+  const [demoCheckoutId, setDemoCheckoutId] = React.useState<string | null>(null);
+  const demoCheckoutInvoice = React.useMemo(
+    () => invoices.find((i) => i.id === demoCheckoutId) ?? null,
+    [demoCheckoutId, invoices]
+  );
 
   const recentInvoices = React.useMemo(() => {
     const list = searchQuery.trim()
@@ -143,17 +150,29 @@ export function RecentActivityTable() {
                         {new Date(inv.created_date).toLocaleString('uk-UA')}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button
-                          asChild
-                          variant="outline"
-                          size="sm"
-                          className="h-7 text-xs gap-1 hover:bg-primary hover:text-primary-foreground transition"
-                        >
-                          <Link href={`/pay/${inv.id}`} target="_blank">
+                        {isDemo ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-xs gap-1 hover:bg-primary hover:text-primary-foreground transition"
+                            onClick={() => setDemoCheckoutId(inv.id)}
+                          >
+                            <CreditCard className="size-3" />
                             Оплатити
-                            <ExternalLink className="size-3" />
-                          </Link>
-                        </Button>
+                          </Button>
+                        ) : (
+                          <Button
+                            asChild
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-xs gap-1 hover:bg-primary hover:text-primary-foreground transition"
+                          >
+                            <Link href={`/pay/${inv.id}`} target="_blank">
+                              Оплатити
+                              <ExternalLink className="size-3" />
+                            </Link>
+                          </Button>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))
@@ -246,6 +265,14 @@ export function RecentActivityTable() {
           </TabsContent>
         </Tabs>
       </Card>
+
+      {isDemo && demoCheckoutInvoice && (
+        <DemoCheckoutModal
+          invoice={demoCheckoutInvoice}
+          onSimulate={simulateDemoPayment}
+          onClose={() => setDemoCheckoutId(null)}
+        />
+      )}
     </div>
   );
 }

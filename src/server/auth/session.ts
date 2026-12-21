@@ -75,7 +75,7 @@ export async function authenticateRequest(req: NextRequest): Promise<AuthActor |
     }
   }
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (process.env.NODE_ENV === 'development') {
     const headerUserId = req.headers.get('x-user-id');
     if (headerUserId && headerUserId.trim()) {
       return {

@@ -88,7 +88,14 @@ export function SectionCards() {
         </CardHeader>
         <CardFooter className="flex-col items-start gap-1 text-xs pt-1">
           <div className="line-clamp-1 flex items-center gap-1.5 font-medium text-foreground">
-            Стабільна конверсія <Activity className="size-3.5 text-emerald-400" />
+            {stats.totalCount === 0
+              ? 'Немає транзакцій'
+              : successRate === 0
+                ? 'Ще немає успішних оплат'
+                : successRate >= 70
+                  ? 'Висока конверсія'
+                  : 'Стабільна конверсія'}
+            <Activity className="size-3.5 text-emerald-400" />
           </div>
           <div className="text-muted-foreground text-[11px]">
             Успішно підтверджені оплати
@@ -98,7 +105,7 @@ export function SectionCards() {
 
       <Card className="@container/card relative overflow-hidden border-border/60 bg-card">
         <CardHeader className="relative pb-2">
-          <CardDescription className="text-xs font-medium">Відхилені / Expired</CardDescription>
+          <CardDescription className="text-xs font-medium">Відхилені</CardDescription>
           <CardTitle className="@[250px]/card:text-3xl text-2xl font-bold tracking-tight tabular-nums text-rose-400 mt-1">
             {stats.failureCount}
           </CardTitle>
@@ -115,10 +122,10 @@ export function SectionCards() {
         </CardHeader>
         <CardFooter className="flex-col items-start gap-1 text-xs pt-1">
           <div className="line-clamp-1 flex items-center gap-1.5 font-medium text-foreground">
-            {stats.failureCount > 0 ? `${stats.failureCount} анульовано / збій` : '0 помилок'}
+            {stats.failureCount > 0 ? `${stats.failureCount} відхилених спроб` : '0 помилок'}
           </div>
           <div className="text-muted-foreground text-[11px]">
-            Помилки симуляції або тайм-аут
+            Помилки симуляції оплати
           </div>
         </CardFooter>
       </Card>

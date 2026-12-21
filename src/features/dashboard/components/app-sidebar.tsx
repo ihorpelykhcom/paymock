@@ -43,6 +43,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const pathname = usePathname();
   const { t } = usePreferences();
   const {
+    isDemo,
     projects,
     selectedProjectId,
     selectedProject,
@@ -58,32 +59,43 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   } = useDashboard();
 
   const getNavHref = (targetPath: string) => {
+    const base = isDemo
+      ? targetPath === '/'
+        ? '/demo'
+        : `/demo${targetPath}`
+      : targetPath;
     if (selectedProjectId) {
-      return `${targetPath}?projectId=${selectedProjectId}`;
+      return `${base}?projectId=${selectedProjectId}`;
     }
-    return targetPath;
+    return base;
   };
+
+  const normalizedPath = isDemo
+    ? pathname === '/demo'
+      ? '/'
+      : pathname.replace(/^\/demo/, '') || '/'
+    : pathname;
 
   const navMain: NavMainItem[] = [
     {
       title: t.overview,
       url: getNavHref('/'),
       icon: LayoutDashboard,
-      isActive: pathname === '/',
+      isActive: normalizedPath === '/',
       badge: null,
     },
     {
       title: t.invoices,
       url: getNavHref('/invoices'),
       icon: Receipt,
-      isActive: pathname === '/invoices',
+      isActive: normalizedPath === '/invoices',
       badge: invoices.length > 0 ? invoices.length : null,
     },
     {
       title: t.webhooks,
       url: getNavHref('/webhooks'),
       icon: Activity,
-      isActive: pathname === '/webhooks',
+      isActive: normalizedPath === '/webhooks',
       badge: webhookLogs.length > 0 ? webhookLogs.length : null,
     },
     ...(hasProjects && isUserAuthenticated
@@ -92,7 +104,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             title: t.projectSettings,
             url: getNavHref('/settings'),
             icon: Settings,
-            isActive: pathname === '/settings',
+            isActive: normalizedPath === '/settings',
             badge: null,
             separated: true,
           },

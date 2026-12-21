@@ -34,7 +34,7 @@ import { formatCurrencyAmount } from '@/shared/utils/cn';
 
 const chartConfig = {
   turnover: {
-    label: 'Обіг (грн)',
+    label: 'Обіг',
     color: 'hsl(var(--chart-1))',
   },
   invoices: {
@@ -83,6 +83,8 @@ export function ChartAreaInteractiveImpl() {
     return chartData.reduce((acc, curr) => acc + curr.invoices, 0);
   }, [chartData]);
 
+  const primaryCcy = invoices[0]?.ccy ?? 980;
+
   return (
     <Card className="border-border/60 bg-card">
       <CardHeader className="flex flex-col items-stretch space-y-0 border-b border-border/60 p-0 sm:flex-row">
@@ -93,6 +95,21 @@ export function ChartAreaInteractiveImpl() {
           <CardDescription className="text-xs text-muted-foreground">
             Показники успішних транзакцій та згенерованих інвойсів за обраний період
           </CardDescription>
+        </div>
+
+        <div className="flex items-center divide-x divide-border/60 border-t border-border/60 sm:border-l sm:border-t-0">
+          <div className="flex flex-col justify-center px-5 py-3 text-left">
+            <span className="text-[11px] text-muted-foreground">Обіг за період</span>
+            <span className="text-sm sm:text-base font-bold tabular-nums text-foreground">
+              {formatCurrencyAmount(totalPeriodTurnover * 100, primaryCcy)}
+            </span>
+          </div>
+          <div className="flex flex-col justify-center px-5 py-3 text-left">
+            <span className="text-[11px] text-muted-foreground">Рахунків</span>
+            <span className="text-sm sm:text-base font-bold tabular-nums text-foreground">
+              {totalPeriodInvoices}
+            </span>
+          </div>
         </div>
 
         <div className="flex items-center gap-2 border-t border-border/60 px-6 py-4 sm:border-l sm:border-t-0 sm:px-6">
@@ -177,6 +194,24 @@ export function ChartAreaInteractiveImpl() {
                 });
               }}
             />
+            <YAxis
+              yAxisId="left"
+              tickLine={false}
+              axisLine={false}
+              tickMargin={8}
+              width={48}
+              className="text-[10px] fill-muted-foreground"
+            />
+            <YAxis
+              yAxisId="right"
+              orientation="right"
+              tickLine={false}
+              axisLine={false}
+              tickMargin={8}
+              width={32}
+              allowDecimals={false}
+              className="text-[10px] fill-muted-foreground"
+            />
             <ChartTooltip
               cursor={false}
               content={
@@ -194,20 +229,20 @@ export function ChartAreaInteractiveImpl() {
               }
             />
             <Area
+              yAxisId="left"
               dataKey="turnover"
               type="natural"
               fill="url(#fillTurnover)"
               stroke="var(--color-turnover)"
               strokeWidth={2}
-              stackId="a"
             />
             <Area
+              yAxisId="right"
               dataKey="invoices"
               type="natural"
               fill="url(#fillInvoices)"
               stroke="var(--color-invoices)"
               strokeWidth={2}
-              stackId="b"
             />
             <ChartLegend content={(props: any) => <ChartLegendContent {...props} />} />
           </AreaChart>

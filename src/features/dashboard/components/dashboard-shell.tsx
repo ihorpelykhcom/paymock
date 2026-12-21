@@ -1,9 +1,10 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { SignInButton } from '@clerk/nextjs';
-import { Building2, Plus } from 'lucide-react';
+import { Building2, Plus, Sparkles } from 'lucide-react';
 import { Button } from '@/shared/components/ui/button';
 import { Skeleton } from '@/shared/components/ui/skeleton';
 import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/shared/components/ui/dialog';
@@ -21,8 +22,9 @@ interface DashboardShellProps {
 
 export function DashboardShell({ children, pageTitle }: DashboardShellProps) {
   const pathname = usePathname();
-  const { t } = usePreferences();
+  const { lang, t } = usePreferences();
   const {
+    isDemo,
     isCreateOpen,
     setIsCreateOpen,
     handleCreateProject,
@@ -90,12 +92,18 @@ export function DashboardShell({ children, pageTitle }: DashboardShellProps) {
             <p className="text-xs text-muted-foreground max-w-sm">
               {t.signInDesc}
             </p>
-            <div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
               <SignInButton mode="modal">
                 <Button size="sm">
                   {t.signInBtn}
                 </Button>
               </SignInButton>
+              <Link href="/demo">
+                <Button size="sm" variant="outline" className="gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5 text-primary" />
+                  {lang === 'uk' ? 'Живе демо' : 'Live Demo'}
+                </Button>
+              </Link>
             </div>
           </div>
         ) : !hasProjects && pathname !== '/profile' ? (
@@ -117,7 +125,37 @@ export function DashboardShell({ children, pageTitle }: DashboardShellProps) {
             </Button>
           </div>
         ) : (
-          children
+          <>
+            {isDemo && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-primary/20 bg-primary/10 px-4 py-2 text-xs lg:px-6">
+                <div className="flex items-center gap-2 text-foreground">
+                  <Sparkles className="size-3.5 shrink-0 text-primary" />
+                  <span className="font-medium">
+                    {lang === 'uk' ? 'Інтерактивне демо' : 'Interactive Demo'}
+                  </span>
+                  <span className="hidden text-muted-foreground sm:inline">
+                    ·{' '}
+                    {lang === 'uk'
+                      ? 'Тестові дані без реєстрації. Перемикайте проєкти, фільтруйте інвойси, симулюйте Checkout та дивіться вебхуки.'
+                      : 'Seeded sandbox without sign-in. Switch projects, filter invoices, simulate Checkout, and inspect webhooks.'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Link href="/">
+                    <Button size="sm" variant="ghost" className="h-7 text-xs">
+                      {lang === 'uk' ? 'Вийти з демо' : 'Exit Demo'}
+                    </Button>
+                  </Link>
+                  <SignInButton mode="modal">
+                    <Button size="sm" className="h-7 text-xs">
+                      {t.signInBtn}
+                    </Button>
+                  </SignInButton>
+                </div>
+              </div>
+            )}
+            {children}
+          </>
         )}
       </AppShellFrame>
 

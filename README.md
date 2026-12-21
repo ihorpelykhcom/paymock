@@ -1,319 +1,260 @@
-# ⚡ Paymock — Multi-Tenant Acquiring Mock on Cloudflare
+# Paymock
 
-**Paymock** — це автономний mock-сервіс еквайрингу з **100% сумісністю з офіційним Acquiring API**, створений для розробників, тестувальників та демонстрацій клієнтам без підключення до реального банку чи реєстрації ФОП.
+Multi-tenant payment acquiring sandbox built on **Cloudflare Workers**, **Cloudflare D1**, and **Next.js 15**.
 
-Працює на **Cloudflare Workers** (edge runtime) з реляційною базою даних **Cloudflare D1** (Serverless SQLite).
+Paymock provides an Acquiring API-compatible sandbox so developers can test checkout flows, partial and full refunds, HMAC-signed webhooks with replay protection, and AI-assisted workflows via MCP—without connecting to a real bank.
 
----
-
-## 🌟 Основні можливості
-
-- **Повна сумісність з Acquiring API:**
-  - `GET /api/merchant/details` — перевірка токена та реквізитів мерчанта.
-  - `POST /api/merchant/invoice/create` — створення інвойсу, розрахунок кошика, повернення `pageUrl` та `appUrl`.
-  - `GET /api/merchant/invoice/status?invoiceId={id}` — перевірка актуального статусу рахунку.
-  - `POST /api/merchant/invoice/cancel` — скасування або повернення коштів (`reversed`).
-  - `POST /api/merchant/invoice/remove` — інвалідація неоплаченого рахунку (`expired`).
-- **🏢 Мультипроєктність (Multi-Tenant Кабінет):**
-  - Створюйте необмежену кількість проєктів (магазини, боти, SaaS).
-  - Кожен проєкт має власний персональний `X-Token` (`pmk_live_...`).
-  - Ізоляція транзакцій, аналітика обігу та статистика для кожного проєкту окремо.
-- **🤖 Глобальний MCP Сервер (Model Context Protocol):**
-  - Інтеграція платіжної інфраструктури з Cursor IDE, Claude Desktop, Windsurf та Zed.
-  - Робота в області всього акаунта (Account Scope) через Personal Access Token (`pmk_usr_...`).
-  - Автоматичне створення проєктів, виставлення рахунків, симуляція платежів та читання логів вебхуків безпосередньо штучним інтелектом.
-- **💳 Інтерактивна платіжна сторінка (`/pay/:invoiceId`):**
-  - Впізнаваний мінімалістичний темний UI.
-  - Деталізація кошика товарів (`basketOrder`).
-  - Симуляція Apple Pay / Google Pay та оплати банківською карткою.
-  - **Sandbox Simulator Bar:** перемикання статусів в 1 клік (`Success`, `Failure`, `Processing 3s`, `Expired`).
-- **📡 Доставка та моніторинг Webhook:**
-  - Реальна відправка HTTP POST запитів на `webHookUrl` вашого сайту при зміні статусу.
-  - Журнал викликів з кодами відповідей сервера (`200 OK`, `500`, таймаути) та часом виконання.
+**Production URL:** `https://paymock.ihorpelykh.com`
 
 ---
 
-## 🚀 Швидкий старт (Локальна розробка)
+## Features
 
-### 1. Встановлення залежностей
+- **Acquiring API compatibility** — create invoices, inspect status, handle full and partial refunds, and expire unpaid invoices.
+- **Multi-tenant dashboard** — manage isolated projects with per-project merchant tokens (`pmk_live_...`), analytics, invoice history, and webhook logs.
+- **Interactive checkout (`/pay/:invoiceId`)** — responsive dark/light checkout UI with basket breakdown, expiration countdown, and Stripe-style test card scenario chips (`Success`, `Insufficient Funds`, `Expired Card`, `Processing 3s`).
+- **True partial refunds** — `POST /api/merchant/invoice/cancel` validates refundable balance from existing `cancelList`, keeps status `success` with updated `finalAmount` on partial refunds, and transitions to `reversed` (`finalAmount: 0`) when fully refunded.
+- **Signed webhooks with replay protection** — every webhook includes `X-Paymock-Timestamp` and `X-Paymock-Signature` (`sha256=` HMAC-SHA256 of `${timestamp}.${body}`), SSRF filtering, redirect cap, response size cap, and a **Test Webhook** button in project settings (`test.ping`).
+- **Developer snippet export** — copyable `cURL` and `TypeScript (fetch)` snippets inside the invoice details modal.
+- **MCP server** — Model Context Protocol endpoint (`/api/mcp`) and CLI for Cursor, Claude Desktop, Windsurf, and other MCP clients using Personal Access Tokens (`pmk_usr_...`).
+- **Demo mode** — read-only/simulated sandbox routes under `/demo` for instant exploration.
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+| --- | --- |
+| Framework | Next.js 15 (App Router), React 19, TypeScript |
+| Edge Runtime | Cloudflare Workers (`@opennextjs/cloudflare`) |
+| Database | Cloudflare D1 (SQLite) + Drizzle ORM |
+| Auth | Clerk (`@clerk/nextjs`, `@clerk/backend`) + hashed API tokens |
+| Styling | Tailwind CSS v4, Radix UI, Lucide & Tabler icons |
+| Validation | Zod |
+| AI Integration | `@modelcontextprotocol/sdk` |
+
+---
+
+## Quick Start
+
+### 1. Install dependencies
+
 ```bash
 pnpm install
 ```
 
-### 2. Ініціалізація бази Cloudflare D1
+### 2. Configure environment
+
+```bash
+cp .env.example .env.local
+```
+
+Fill in the placeholder values in `.env.local`. Never commit real credentials, account IDs, or database UUIDs.
+
+### 3. Initialize local D1 database
+
 ```bash
 pnpm db:init:local
 ```
 
-> Dev-сервер звертається до Cloudflare D1 через REST API, тому локальна база —
-> окрема (`paymock-dev-db`), а **не** продакшен-база (`paymock-db`: вона
-> прив'язана до Worker у `wrangler.toml`, і dev-сервер не повинен у неї
-> писати). Ідентифікатор задається через `CLOUDFLARE_DATABASE_ID` — див.
-> `.env.example`.
+### 4. Start development server
 
-### 3. Запуск сервера розробки
 ```bash
 pnpm dev
 ```
-Сервер буде доступний за адресою: **[http://localhost:8788](http://localhost:8788)**.
-* Відкрийте браузер на `http://localhost:8788`, щоб побачити **Веб-кабінет розробника**, наявні проєкти та створити тестовий рахунок.
-* Демо-проєкт створюється окремою командою, і його токен **генерується при кожному запуску** та друкується один раз (у базі зберігається лише SHA-256 хеш):
-  ```bash
-  pnpm db:seed:demo
-  ```
-  У продакшені демо-тенант вимикається змінною `ENABLE_DEMO_TENANT=false`.
+
+Open [http://localhost:8788](http://localhost:8788).
+
+### 5. Optional: seed demo tenant
+
+```bash
+pnpm db:seed:demo
+```
+
+Tokens are generated on each run and printed once. Only SHA-256 hashes are stored in D1.
 
 ---
 
-## ☁️ Деплой на Cloudflare Workers (Production)
+## Architecture & Security
 
-### 1. Створіть D1 базу у своєму акаунті Cloudflare:
-```bash
-npx wrangler d1 create paymock-db
-```
-Скопіюйте `database_id` з виводу консолі та оновіть його у файлі `wrangler.toml`:
-```toml
-[[d1_databases]]
-binding = "DB"
-database_name = "paymock-db"
-database_id = "ваш-database-id-з-cloudflare"
-```
-
-### 2. Застосуйте схему таблиць у хмарі:
-```bash
-pnpm db:init:remote
-```
-
-### 3. Опублікуйте Worker:
-```bash
-pnpm deploy
-```
-Після цього ваш Paymock буде доступний на глобальному edge домені, наприклад:
-`https://paymock.<ваш-субдомен>.workers.dev`
+- **Token storage:** Merchant tokens (`pmk_live_...`) and Personal Access Tokens (`pmk_usr_...`) are stored as SHA-256 hashes.
+- **Webhook replay protection:** Requests include:
+  - `X-Paymock-Event`: `invoice.status_changed` or `test.ping`
+  - `X-Paymock-Timestamp`: Unix timestamp in seconds
+  - `X-Paymock-Signature`: `sha256=<hex HMAC-SHA256 of "${timestamp}.${rawBody}">`
+- **SSRF defense:** Outbound webhook URLs and redirect targets are validated with `isSafeWebhookUrl`, blocking localhost, loopback, link-local, internal domains, IPv6 equivalents, and private RFC1918 ranges in production.
+- **Security headers:** Middleware sets strict nonce-based `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: strict-origin-when-cross-origin`.
+- **Rate limiting & audit log:** Admin mutations are guarded by auth, CSRF checks, rate limiting, and `audit_log` entries.
 
 ---
 
-## 🔌 Інтеграція з вашим сайтом
+## API & Webhooks
 
-Для перемикання вашого сайту чи інтернет-магазину на Paymock потрібно лише:
-1. Замінити базовий URL на адресу вашого Paymock:
-   - Локально: `http://localhost:8788`
-   - На Cloudflare: `https://paymock.<your-subdomain>.workers.dev`
-2. Вказати `X-Token` потрібного проєкту з кабінету Paymock.
+### Merchant API Endpoints
 
----
+All merchant endpoints authenticate via `X-Token: pmk_live_...`:
 
-### Приклади запитів:
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `GET` | `/api/merchant/details` | Verify token and fetch merchant details |
+| `POST` | `/api/merchant/invoice/create` | Create invoice and get `pageUrl` |
+| `GET` | `/api/merchant/invoice/status?invoiceId={id}` | Get current invoice status and refund history |
+| `POST` | `/api/merchant/invoice/cancel` | Full or partial refund (`amount` in minor units) |
+| `POST` | `/api/merchant/invoice/remove` | Expire an unpaid invoice |
 
-#### 1. cURL — Створення рахунку
+### Admin Webhook Test
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `POST` | `/api/admin/webhooks/test` | Authenticated endpoint sending a signed `test.ping` event to `default_webhook_url` or a validated override URL |
+| `POST` | `/api/admin/webhooks/retry` | Retry webhook delivery for an existing invoice |
+
+### Create Invoice Example
+
 ```bash
-curl -X POST https://your-paymock.workers.dev/api/merchant/invoice/create \
+curl -X POST https://paymock.ihorpelykh.com/api/merchant/invoice/create \
   -H "Content-Type: application/json" \
-  -H "X-Token: <ваш токен мерчанта>" \
+  -H "X-Token: $PAYMOCK_TOKEN" \
   -d '{
     "amount": 4200,
     "ccy": 980,
+    "webHookUrl": "https://your-app.example/api/paymock-webhook",
     "merchantPaymInfo": {
       "reference": "order_1001",
-      "destination": "Оплата замовлення №1001",
-      "basketOrder": [
-        {
-          "name": "Товар 1",
-          "qty": 2,
-          "sum": 2100,
-          "total": 4200
-        }
-      ]
-    },
-    "redirectUrl": "https://myshop.ua/order/1001",
-    "webHookUrl": "https://myshop.ua/api/payment/webhook",
-    "withAppUrl": true
+      "destination": "Order #1001"
+    }
   }'
 ```
 
-**Відповідь:**
-```json
-{
-  "invoiceId": "p2_9ZgpZVsl3",
-  "pageUrl": "https://your-paymock.workers.dev/pay/p2_9ZgpZVsl3",
-  "appUrl": "paymock://pay?invoiceId=p2_9ZgpZVsl3"
-}
+### Partial Refund Example
+
+```bash
+curl -X POST https://paymock.ihorpelykh.com/api/merchant/invoice/cancel \
+  -H "Content-Type: application/json" \
+  -H "X-Token: $PAYMOCK_TOKEN" \
+  -d '{
+    "invoiceId": "inv_123",
+    "amount": 1500,
+    "extRef": "refund_part_1"
+  }'
 ```
 
-#### 2. Node.js / TypeScript
-```typescript
-const response = await fetch('http://localhost:8788/api/merchant/invoice/create', {
-  method: 'POST',
-  headers: {
-    'Content-Type': 'application/json',
-    'X-Token': process.env.PAYMOCK_TOKEN!,
-  },
-  body: JSON.stringify({
-    amount: 15000, // 150.00 грн у копійках
-    ccy: 980,
-    merchantPaymInfo: {
-      destination: 'Підписка на місяць',
-    },
-    webHookUrl: 'https://my-backend.com/webhook',
-  }),
-});
+- When `amount < remainingAmount`, the invoice stays `status: "success"` and `finalAmount` becomes `invoice.amount - refundedTotal`.
+- When the cumulative refunded amount equals `invoice.amount`, the invoice transitions to `status: "reversed"` with `finalAmount: 0`.
 
-const { pageUrl, invoiceId } = await response.json();
-// Перенаправити користувача на pageUrl
-```
+### Verify Webhook Signature (Node.js / Web Crypto)
 
-#### 3. PHP / Laravel
-```php
-$response = Http::withHeaders([
-    'X-Token' => config('services.acquiring.token'),
-])->post(config('services.acquiring.url') . '/api/merchant/invoice/create', [
-    'amount' => 50000,
-    'ccy' => 980,
-    'merchantPaymInfo' => [
-        'destination' => 'Оплата послуги',
-    ],
-    'redirectUrl' => route('payment.result'),
-    'webHookUrl' => route('payment.webhook'),
-]);
+```ts
+import crypto from 'node:crypto';
 
-$paymentUrl = $response->json('pageUrl');
-```
-
----
-
-## 🤖 Підключення AI Асистентів (Model Context Protocol / MCP)
-
-Paymock має вбудований віддалений хмарний сервер **MCP** (`/api/mcp`), що дозволяє AI-асистентам у **Cursor IDE**, **Claude Desktop**, **Windsurf**, **ZCode** та **Zed** самостійно взаємодіяти з платіжним середовищем.
-
-### 🔑 Два типи токенів:
-1. **Глобальний токен акаунта (`pmk_usr_...`) — Рекомендовано для MCP:**
-   - Знаходиться на сторінці **[Профіль користувача](/profile)** (іконка ключа внизу сайдбара).
-   - Діє на рівні всього вашого облікового запису. Дозволяє асистенту переглядати всі проєкти, створювати нові магазини на льоту (`create_project`), виставляти рахунки в потрібному проєкті за `projectId` та моніторити вебхуки.
-2. **Токен проєкту (`pmk_live_...`):**
-   - Знаходиться в налаштуваннях конкретного магазину (`/settings`).
-   - Використовується насамперед для викликів звичайного Merchant API вашим бекендом.
-
-### Налаштування Cursor IDE (`.cursor/mcp.json`)
-
-Створіть або відредагуйте `.cursor/mcp.json` у проєкті:
-
-```json
-{
-  "mcpServers": {
-    "paymock": {
-      "url": "http://localhost:8788/api/mcp",
-      "headers": {
-        "X-Token": "pmk_usr_ваш_глобальний_токен_з_профілю"
-      }
-    }
+export function verifyPaymockWebhook(
+  rawBody: string,
+  timestamp: string,
+  signatureHeader: string,
+  webhookSecret: string,
+  maxAgeSeconds = 300
+): boolean {
+  const ts = Number(timestamp);
+  if (!Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > maxAgeSeconds) {
+    return false;
   }
+
+  const expected =
+    'sha256=' +
+    crypto
+      .createHmac('sha256', webhookSecret)
+      .update(`${timestamp}.${rawBody}`)
+      .digest('hex');
+
+  const a = Buffer.from(expected);
+  const b = Buffer.from(signatureHeader);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 ```
-*(Готовий JSON-конфіг із вашим актуальним токеном можна скопіювати в 1 клік прямо зі сторінки `/profile`).*
-
-### Доступні інструменти MCP:
-- `list_projects` — перелік усіх магазинів та ботів акаунта.
-- `create_project` — автоматична реєстрація нового проєкту асистентом з генерацією `.env`.
-- `get_project` — отримання реквізитів та вебхуків проєкту.
-- `reset_project_token` — перевипуск секретного ключа проєкту.
-- `create_invoice` — виставлення нового інвойсу з потрібною сумою та призначенням.
-- `get_invoice` / `list_invoices` — перевірка статусу та списку платежів.
-- `simulate_payment` — миттєва симуляція оплати карткою (`success` / `failure` / `expired`) із тригером вебхука.
-- `get_webhook_logs` / `retry_webhook` — інспектування та повторна відправка колбеків на ваш бекенд.
-
-> Токен проєкту **не повертається** у списках і ресурсах MCP — тільки в момент
-> створення або ротації, один раз. У базі зберігається лише SHA-256 хеш.
 
 ---
 
-## 🔐 Модель безпеки
+## Test Card Scenarios
 
-| Аспект | Поведінка |
-|---|---|
-| Токен мерчанта (`X-Token`) | Зберігається лише SHA-256 хеш. Показується **один раз** — при створенні проєкту або ротації. |
-| Webhook secret | HMAC-ключ проєкту. Підпис `X-Paymock-Signature: sha256=…` у кожному вихідному вебхуці. |
-| Акаунтний API (`/api/admin/*`, `/api/account/*`) | Потрібна сессия Clerk або `X-Token: pmk_usr_…`. Без сесії — `401` на **кожному** методі. |
-| Cookie-мутації | Перевірка `Sec-Fetch-Site` / `Origin` (CSRF). |
-| Анонімні запити | Rate limit за IP + запис у `audit_log` (актор, IP, ціль, результат). |
-| MCP-ресурси | Той самий guard, що й в інструментах: чужі проєкти не видно, секрети не віддаються. |
+Available as one-click chips on `/pay/:invoiceId`:
 
-Корисні команди:
+| Scenario | Test Card | Behavior |
+| --- | --- | --- |
+| `Success` | `4441 1144 5555 1234` | Immediately marks invoice `success` |
+| `Insufficient Funds` | `4000 0000 0000 9995` | Declines invoice (`failure`) |
+| `Expired Card` | `4000 0000 0000 0069` | Marks invoice `expired` |
+| `Processing 3s` | `4000 0000 0000 3000` | Sets `processing`, then completes as `success` after 3s |
+
+---
+
+## MCP Server
+
+Run the local stdio MCP server:
 
 ```bash
-pnpm run verify:security   # перевірка інстанту: очікує 401/403/429 замість 200
-pnpm run lint:sql          # CI-лінтер: заборона конкатенації в SQL
-pnpm run d1:backup         # вивантаження всіх таблиць D1 у backups/
-pnpm run db:migrate:security  # міграція: хеші токенів, ротація, user_id NOT NULL
-pnpm run db:seed:demo      # демо-тенант із згенерованим токеном (один раз)
+pnpm mcp
 ```
 
-Детальний опис усіх змін — у [REMEDIATION.md](./REMEDIATION.md).
+Or connect via HTTP to `https://paymock.ihorpelykh.com/api/mcp` with a Personal Access Token (`pmk_usr_...`) created in your dashboard profile.
 
 ---
 
-## 🧪 Запуск автоматизованих E2E тестів
+## Environment Variables
 
-У проєкті реалізовано повний набір E2E тестів, які перевіряють:
-- Авторизацію через `X-Token` (403 при відсутності або невалідному токені)
-- Створення рахунків з кошиком
-- Перевірку статусів (`created` → `success`)
-- Симуляцію оплати карткою через платіжний екран
-- Скасування та повернення коштів (`reversed`)
-- Інвалідацію рахунків (`remove` → `expired`)
-- Створення та ізоляцію мультипроєктів
+| Variable | Description |
+| --- | --- |
+| `NEXT_PUBLIC_APP_URL` | Public origin URL (e.g. `https://paymock.ihorpelykh.com`) |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk publishable key |
+| `CLERK_SECRET_KEY` | Clerk secret key (Cloudflare secret / server-only) |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID for CI/CD deploys |
+| `CLOUDFLARE_DATABASE_ID` | Cloudflare D1 database ID |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API token for Wrangler deploys |
+| `MCP_ALLOWED_ORIGINS` | Optional comma-separated allowed origins for `/api/mcp` |
+| `LOG_LEVEL` | Logging verbosity (`info`, `debug`, `warn`, `error`) |
 
-Для запуску тестів:
+---
+
+## Deploy to Cloudflare Workers
+
+1. Create a D1 database:
+
+   ```bash
+   wrangler d1 create paymock-db
+   ```
+
+2. Configure `wrangler.toml` with your own `database_id` and `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (or supply them in CI/CD).
+
+3. Apply the database schema:
+
+   ```bash
+   wrangler d1 execute paymock-db --remote --file=./schema.sql --yes
+   ```
+
+4. Set server secrets:
+
+   ```bash
+   wrangler secret put CLERK_SECRET_KEY
+   ```
+
+5. Build and deploy:
+
+   ```bash
+   pnpm deploy
+   ```
+
+GitHub Actions (`.github/workflows/deploy.yml`) supports automated deployments when `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets are configured.
+
+---
+
+## Verification
+
 ```bash
-# 1. Переконайтеся, що dev сервер запущено в іншому терміналі: pnpm dev
-# 2. Запустіть тести:
-pnpm test            # юніт-тести + E2E
-pnpm run test:unit   # лише юніт-тести (не потребують сервера)
-pnpm run test:e2e    # лише E2E проти запущеного сервера
+pnpm run typecheck
+pnpm run test:unit
 ```
-
-> **Змінна оточення:** E2E-тести читають `PAYMOCK_URL` (за замовчуванням
-> `http://127.0.0.1:8787`). Для локального воркера:
-> `PAYMOCK_URL=http://127.0.0.1:8791 pnpm run test:e2e`.
 
 ---
 
-## 📂 Структура проєкту
+## License
 
-```text
-paymock/
-├── wrangler.toml              # Конфігурація Cloudflare Workers та D1
-├── schema.sql                 # SQL схема таблиць бази даних + індекси
-├── .env.example               # Шаблон змінних оточення
-├── package.json
-├── tsconfig.json
-├── tests/
-│   ├── api.test.ts            # E2E тести відповідності API
-│   └── unit/                 # Юніт-тести чистої логіки (pagination, api client, logger)
-└── src/
-    ├── app/                   # Next.js App Router: сторінки та API-роути
-    │   ├── api/               # /api/mcp, /api/merchant/*, /api/admin/*
-    │   ├── docs/  invoices/  pay/  profile/  settings/  webhooks/
-    ├── features/              # Доменні фічі — самодостатні модулі
-    │   ├── checkout/          # Сторінка оплати /pay/:invoiceId та симулятор
-    │   ├── dashboard/         # Кабінет розробника (/, /invoices, /webhooks, /settings)
-    │   ├── docs/              # Довідка та статті
-    │   └── mcp/               # MCP-сервер: схеми інструментів та хендлери
-    ├── server/                # Серверний шар (тільки для сервера)
-    │   ├── db/                # Репозиторії D1 (projects, invoices, webhooks) + схема
-    │   ├── auth/              # Авторизація X-Token + кеш токенів
-    │   ├── webhook.ts         # Диспетчер вебхуків (SSRF-захист)
-    │   └── rate-limit.ts      # Обмеження частоти запитів
-    └── shared/                # Спільний код (використовується 2+ фічями)
-        ├── api/               # Централізований API-клієнт + типізовані ендпоїнти
-        ├── components/ui/     # Базові UI-примітиви (shadcn-стиль)
-        ├── errors/            # Ієрархія помилок з cause chaining
-        ├── hooks/             # useClipboard, useMobile
-        ├── logger/            # Структурований JSON логер із маскуванням
-        ├── services/          # Маппери DTO → доменні моделі
-        ├── types/             # Типізація Acquiring API та моделей D1
-        └── utils/             # Генерація id/токенів, межі пагінації, формати валют
-```
-
-**Напрям залежностей:** `app → features → shared → зовнішні бібліотеки`.
-`src/server/` — серверний шар-«лист»: він імпортує лише `src/shared/`, і його не
-імпортують ні `shared`, ані `features/`.
+MIT

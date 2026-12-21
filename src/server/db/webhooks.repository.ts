@@ -15,7 +15,10 @@ export const DASHBOARD_WEBHOOK_COLUMNS = {
   invoice_id: webhookLogs.invoice_id,
   url: webhookLogs.url,
   status_code: webhookLogs.status_code,
+  request_body: webhookLogs.request_body,
+  response_body: webhookLogs.response_body,
   duration_ms: webhookLogs.duration_ms,
+  error: webhookLogs.error,
   created_at: webhookLogs.created_at,
 } as const;
 
@@ -25,7 +28,10 @@ export type DashboardWebhookLog = {
   invoice_id: string;
   url: string;
   status_code: number | null;
+  request_body: string;
+  response_body: string | null;
   duration_ms: number | null;
+  error: string | null;
   created_at: string;
 };
 
