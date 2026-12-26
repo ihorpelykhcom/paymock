@@ -1,0 +1,20 @@
+# PayMock v2 — Payment Acquiring Sandbox
+
+> Multi-tenant payment gateway sandbox hosted at https://paymock.ihorpelykh.com with Go API at https://services.api.ihorcore.com/v1/paymock.
+
+## Merchant API (Auth: X-Token: pmk_live_...)
+- `GET /merchant/details` — Verify merchant token
+- `POST /merchant/invoice/create` — Create invoice (supports `Idempotency-Key`, `paymentType: "debit" | "hold"`, `basket`)
+- `GET /merchant/invoice/status?invoiceId=...` — Inspect invoice status & refunds
+- `POST /merchant/invoice/finalize` — Capture a held payment (full or partial)
+- `POST /merchant/invoice/cancel` — Full/partial refund or hold release
+- `POST /merchant/invoice/remove` — Expire unpaid invoice
+
+## Hosted Checkout (Public)
+- `https://paymock.ihorpelykh.com/pay/{invoiceId}` — Interactive checkout with 3DSecure OTP simulator, Apple/Google Pay mock, and test card scenarios.
+
+## Webhooks
+Every outgoing webhook includes `X-Paymock-Event`, `X-Paymock-Timestamp`, and `X-Paymock-Signature` (`sha256=<HMAC-SHA256(secret, "${timestamp}.${rawBody}")>`).
+
+## MCP Server (Auth: Authorization: Bearer pmk_usr_...)
+- `POST /mcp` (or `https://services.api.ihorcore.com/v1/paymock/mcp`) — 6 tools: `list_projects`, `list_invoices`, `create_invoice`, `refund_invoice`, `finalize_hold`, `list_webhooks`.

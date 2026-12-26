@@ -5,7 +5,7 @@
 ### Запит
 
 ```http
-POST /api/merchant/invoice/remove HTTP/1.1
+POST /v1/paymock/merchant/invoice/remove HTTP/1.1
 Host: {{HOST}}
 X-Token: pmk_live_xxxxxxxxxxxx
 Content-Type: application/json
@@ -32,7 +32,7 @@ Content-Type: application/json
 <details>
 <summary><span class="text-rose-400 font-mono font-semibold mr-2">400 BAD_REQUEST</span> Рахунок вже оплачено</summary>
 
-Деактивація неможлива для вже оплачених рахунків зі статусом `success`. Для них слід використовувати `/api/merchant/invoice/cancel`.
+Деактивація неможлива для вже оплачених рахунків зі статусом `success`. Для них слід використовувати `/v1/paymock/merchant/invoice/cancel`.
 
 ```json
 {

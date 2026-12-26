@@ -5,7 +5,7 @@
 ### Запит
 
 ```http
-POST /api/merchant/invoice/cancel HTTP/1.1
+POST /v1/paymock/merchant/invoice/cancel HTTP/1.1
 Host: {{HOST}}
 X-Token: pmk_live_xxxxxxxxxxxx
 Content-Type: application/json

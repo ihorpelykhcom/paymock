@@ -53,7 +53,7 @@
 <details>
 <summary><span class="text-rose-400 font-mono font-semibold mr-2">400 CANCEL_NOT_AVAILABLE</span> Неможливо скасувати рахунок</summary>
 
-Виникає при виклику `/api/merchant/invoice/cancel` для неоплаченого інвойсу. Скасувати можна тільки успішно оплачені рахунки.
+Виникає при виклику `/v1/paymock/merchant/invoice/cancel` для неоплаченого інвойсу. Скасувати можна тільки успішно оплачені рахунки.
 
 ```json
 {

@@ -32,7 +32,7 @@
 {
   "mcpServers": {
     "paymock": {
-      "url": "{{BASE_URL}}/api/mcp",
+      "url": "{{BASE_URL}}/v1/paymock/mcp",
       "headers": {
         "X-Token": "pmk_usr_ваш_токен_з_профілю"
       }
@@ -49,7 +49,7 @@
 {
   "mcpServers": {
     "paymock": {
-      "url": "{{BASE_URL}}/api/mcp",
+      "url": "{{BASE_URL}}/v1/paymock/mcp",
       "headers": {
         "X-Token": "pmk_usr_ваш_токен_з_профілю"
       }
@@ -72,7 +72,7 @@ MCP-клієнти взаємодіють із сервером за станд�
 ### Запит
 
 ```http
-POST /api/mcp HTTP/1.1
+POST /v1/paymock/mcp HTTP/1.1
 Host: {{HOST}}
 X-Token: pmk_usr_xxxxxxxxxxxx
 Content-Type: application/json

@@ -5,7 +5,7 @@
 ### Запит
 
 ```http
-GET /api/merchant/details HTTP/1.1
+GET /v1/paymock/merchant/details HTTP/1.1
 Host: {{HOST}}
 X-Token: pmk_live_xxxxxxxxxxxx
 ```

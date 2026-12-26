@@ -1,7 +1,0 @@
-import { z } from 'zod';
-
-export const cancelInvoiceSchema = z.object({
-  invoiceId: z.string().min(1).max(64),
-  amount: z.number().int().positive().max(1_000_000_000).optional(),
-  extRef: z.string().max(128).optional(),
-});

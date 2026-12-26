@@ -5,7 +5,7 @@
 ### Запит
 
 ```http
-GET /api/merchant/invoice/status?invoiceId=pm_inv_48f76e21ab HTTP/1.1
+GET /v1/paymock/merchant/invoice/status?invoiceId=pm_inv_48f76e21ab HTTP/1.1
 Host: {{HOST}}
 X-Token: pmk_live_xxxxxxxxxxxx
 ```
